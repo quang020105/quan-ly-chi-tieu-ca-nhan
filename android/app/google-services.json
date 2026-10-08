@@ -1,0 +1,134 @@
+{
+  "project_info": {
+    "project_number": "549457314881",
+    "project_id": "atomic-vault-448115-r9",
+    "storage_bucket": "atomic-vault-448115-r9.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:549457314881:android:d679a8ed7513479e23f2c0",
+        "android_client_info": {
+          "package_name": "com.example.easymart"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "549457314881-03ojj1hlqq1934r8aq0ladekcd6vblhp.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAlTGFzE5-oKW6wHz4x0OeHj3eeNgAksDk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "549457314881-03ojj1hlqq1934r8aq0ladekcd6vblhp.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:549457314881:android:fe7edf0729d5157723f2c0",
+        "android_client_info": {
+          "package_name": "com.example.quan_ly_chi_tieu_ca_nhan"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "549457314881-03ojj1hlqq1934r8aq0ladekcd6vblhp.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAlTGFzE5-oKW6wHz4x0OeHj3eeNgAksDk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "549457314881-03ojj1hlqq1934r8aq0ladekcd6vblhp.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:549457314881:android:dd63c3e13e339fc123f2c0",
+        "android_client_info": {
+          "package_name": "com.example.thibnglixet"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "549457314881-f5g8lib5l53puglerdjsgd6jt54desaq.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.thibnglixet",
+            "certificate_hash": "97d7b20b0ae11e8704604c37003aa574518921b2"
+          }
+        },
+        {
+          "client_id": "549457314881-03ojj1hlqq1934r8aq0ladekcd6vblhp.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAlTGFzE5-oKW6wHz4x0OeHj3eeNgAksDk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "549457314881-03ojj1hlqq1934r8aq0ladekcd6vblhp.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:549457314881:android:1bb338324a428c7823f2c0",
+        "android_client_info": {
+          "package_name": "com.kidsquest.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "549457314881-03ojj1hlqq1934r8aq0ladekcd6vblhp.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAlTGFzE5-oKW6wHz4x0OeHj3eeNgAksDk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "549457314881-03ojj1hlqq1934r8aq0ladekcd6vblhp.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
