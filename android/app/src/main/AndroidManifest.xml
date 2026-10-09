@@ -1,6 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
     <application
-        android:label="quan_ly_chi_tieu_ca_nhan"
+        android:label="Personal Expense Manager"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

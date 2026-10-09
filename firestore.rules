@@ -1,0 +1,317 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    function validCategory(uid) {
+      let data = request.resource.data;
+      return data.keys().hasAll(['ownerId', 'name', 'type'])
+        && data.keys().hasOnly(['ownerId', 'name', 'type'])
+        && data.ownerId == uid
+        && data.name is string
+        && data.name.matches('[\\s\\S]*[^\\s][\\s\\S]*')
+        && data.type in ['income', 'expense'];
+    }
+
+    match /users/{uid}/categories/{categoryId} {
+      allow get: if isOwner(uid)
+        && (!exists(/databases/$(database)/documents/users/$(uid)/categories/$(categoryId)) || resource.data.ownerId == uid);
+      allow list: if isOwner(uid) && resource.data.ownerId == uid;
+      allow create: if isOwner(uid) && validCategory(uid);
+      allow update: if isOwner(uid)
+        && resource.data.ownerId == uid
+        && request.resource.data.ownerId == resource.data.ownerId
+        && validCategory(uid);
+      allow delete: if isOwner(uid) && resource.data.ownerId == uid;
+    }
+
+    function leapYear(year) {
+      return year % 400 == 0 || (year % 4 == 0 && year % 100 != 0);
+    }
+
+    function validGoalDeadline(date) {
+      return date == null || (date is map
+        && date.keys().hasAll(['year', 'month', 'day'])
+        && date.keys().hasOnly(['year', 'month', 'day'])
+        && date.year is int && date.month is int && date.day is int
+        && date.day >= 1
+        && ((date.month in [1, 3, 5, 7, 8, 10, 12] && date.day <= 31)
+          || (date.month in [4, 6, 9, 11] && date.day <= 30)
+          || (date.month == 2 && date.day <= 28)
+          || (date.month == 2 && date.day == 29 && leapYear(date.year))));
+    }
+
+    function validSavingsGoal(uid) {
+      let data = request.resource.data;
+      return data.keys().hasAll(['ownerId', 'name', 'targetAmount', 'savedAmount', 'deadline'])
+        && data.keys().hasOnly(['ownerId', 'name', 'targetAmount', 'savedAmount', 'deadline', 'contributions'])
+        && data.ownerId == uid
+        && data.name is string && data.name.matches('[\\s\\S]*[^\\s][\\s\\S]*')
+        && data.targetAmount is int && data.targetAmount >= 1 && data.targetAmount <= 1000000000
+        && data.savedAmount is int && data.savedAmount >= 0
+        && data.get('contributions', {}) is map
+        && validGoalDeadline(data.deadline);
+    }
+
+    match /users/{uid}/savingsGoals/{goalId} {
+      allow get: if isOwner(uid)
+        && (!exists(/databases/$(database)/documents/users/$(uid)/savingsGoals/$(goalId))
+          || resource.data.ownerId == uid);
+      allow list: if isOwner(uid) && resource.data.ownerId == uid;
+      allow create: if isOwner(uid) && validSavingsGoal(uid)
+        && request.resource.data.savedAmount == 0
+        && request.resource.data.get('contributions', {}).size() == 0;
+      allow update: if isOwner(uid) && resource.data.ownerId == uid
+        && validSavingsGoal(uid)
+        && (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'targetAmount', 'deadline'])
+          || validContributionSummaryUpdate(uid, goalId));
+      allow delete: if isOwner(uid) && resource.data.ownerId == uid
+        && !existsAfter(/databases/$(database)/documents/users/$(uid)/savingsContributions/$(goalId));
+    }
+
+    function goalPath(uid, goalId) {
+      return /databases/$(database)/documents/users/$(uid)/savingsGoals/$(goalId);
+    }
+    function contributionPath(uid, goalId) {
+      return /databases/$(database)/documents/users/$(uid)/savingsContributions/$(goalId);
+    }
+    function previousEntries(uid, goalId) {
+      return exists(contributionPath(uid, goalId))
+        ? get(contributionPath(uid, goalId)).data.entries
+        : get(goalPath(uid, goalId)).data.get('contributions', {});
+    }
+    function previousTotal(uid, goalId) {
+      return exists(contributionPath(uid, goalId))
+        ? get(contributionPath(uid, goalId)).data.totalAmount
+        : get(goalPath(uid, goalId)).data.savedAmount;
+    }
+    function validContributionEntry(entry) {
+      return entry is map && entry.keys().hasAll(['amount', 'createdAt'])
+        && entry.keys().hasOnly(['amount', 'createdAt'])
+        && entry.amount is int && entry.amount >= 1 && entry.amount <= 1000000000
+        && entry.createdAt is timestamp;
+    }
+    function validContributionAppend(uid, goalId) {
+      let data = request.resource.data;
+      let difference = data.entries.diff(previousEntries(uid, goalId));
+      return data.keys().hasAll(['ownerId', 'goalId', 'entries', 'totalAmount', 'lastContributionId'])
+        && data.keys().hasOnly(['ownerId', 'goalId', 'entries', 'totalAmount', 'lastContributionId'])
+        && data.ownerId == uid && data.goalId == goalId
+        && data.entries is map && data.totalAmount is int && data.lastContributionId is string
+        && difference.addedKeys().size() == 1
+        && difference.addedKeys().hasOnly([data.lastContributionId])
+        && difference.changedKeys().size() == 0 && difference.removedKeys().size() == 0
+        && validContributionEntry(data.entries[data.lastContributionId])
+        && data.totalAmount == previousTotal(uid, goalId) + data.entries[data.lastContributionId].amount
+        && get(goalPath(uid, goalId)).data.ownerId == uid
+        && getAfter(goalPath(uid, goalId)).data.ownerId == uid
+        && getAfter(goalPath(uid, goalId)).data.savedAmount == data.totalAmount
+        && !getAfter(goalPath(uid, goalId)).data.keys().hasAny(['contributions']);
+    }
+    function validContributionSummaryUpdate(uid, goalId) {
+      let after = getAfter(contributionPath(uid, goalId)).data;
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['savedAmount', 'contributions'])
+        && !request.resource.data.keys().hasAny(['contributions'])
+        && after.ownerId == uid && after.goalId == goalId
+        && request.resource.data.savedAmount == after.totalAmount
+        && request.resource.data.savedAmount == resource.data.savedAmount + after.entries[after.lastContributionId].amount
+        && (!exists(contributionPath(uid, goalId)) || after.entries != get(contributionPath(uid, goalId)).data.entries);
+    }
+    match /users/{uid}/savingsContributions/{goalId} {
+      allow get: if isOwner(uid) && exists(goalPath(uid, goalId))
+        && get(goalPath(uid, goalId)).data.ownerId == uid
+        && (!exists(contributionPath(uid, goalId)) || resource.data.ownerId == uid);
+      allow create: if isOwner(uid) && validContributionAppend(uid, goalId);
+      allow update: if isOwner(uid) && resource.data.ownerId == uid && validContributionAppend(uid, goalId);
+      allow delete: if isOwner(uid)
+        && (!exists(contributionPath(uid, goalId)) || resource.data.ownerId == uid)
+        && !existsAfter(goalPath(uid, goalId));
+    }
+
+    function vietnamTodayKey() {
+      let local = request.time + duration.value(7, 'h');
+      return local.year() * 10000 + local.month() * 100 + local.day();
+    }
+    function validBudgetPeriod(data) {
+      // CalendarDate/DateTime representability, not a business year range.
+      return data.month is int && data.month >= 1 && data.month <= 12 && data.year is int
+        && ((data.year > -271821 && data.year < 275760)
+          || (data.year == -271821 && data.month >= 5)
+          || (data.year == 275760 && data.month <= 9));
+    }
+    function validBudgetCategory(uid, data) {
+      let path = /databases/$(database)/documents/users/$(uid)/categories/$(data.categoryId);
+      return data.categoryId is string && data.categoryId.size() > 0
+        && existsAfter(path) && getAfter(path).data.ownerId == uid
+        && getAfter(path).data.type == 'expense' && data.categoryName == getAfter(path).data.name;
+    }
+    function validBudget(uid) {
+      let data = request.resource.data;
+      return data.keys().hasAll(['ownerId', 'month', 'year', 'scope', 'categoryId', 'categoryName', 'limitAmount'])
+        && data.keys().hasOnly(['ownerId', 'month', 'year', 'scope', 'categoryId', 'categoryName', 'limitAmount'])
+        && data.ownerId == uid && validBudgetPeriod(data)
+        && data.limitAmount is int && data.limitAmount >= 1 && data.limitAmount <= 1000000000
+        && ((data.scope == 'allExpenses' && data.categoryId == null && data.categoryName == '')
+          || (data.scope == 'category' && validBudgetCategory(uid, data)));
+    }
+    match /users/{uid}/budgets/{id} {
+      allow get: if isOwner(uid) && (!exists(/databases/$(database)/documents/users/$(uid)/budgets/$(id)) || resource.data.ownerId == uid);
+      allow list: if isOwner(uid) && resource.data.ownerId == uid;
+      allow create: if isOwner(uid) && validBudget(uid);
+      allow update: if isOwner(uid) && resource.data.ownerId == uid && validBudget(uid)
+        && request.resource.data.ownerId == resource.data.ownerId;
+      allow delete: if isOwner(uid) && resource.data.ownerId == uid;
+    }
+    function validTransactionDate(data) {
+      let date = data.transactionDate;
+      return date != null && validGoalDeadline(date)
+        && data.dateKey is int
+        && data.dateKey == date.year * 10000 + date.month * 100 + date.day
+        && data.dateKey <= vietnamTodayKey();
+    }
+    function transactionPayload(data) {
+      return {'type': data.type, 'amount': data.amount, 'categoryId': data.categoryId,
+        'transactionDate': data.transactionDate, 'dateKey': data.dateKey, 'note': data.note};
+    }
+    function validTransactionCategory(uid, data) {
+      let path = /databases/$(database)/documents/users/$(uid)/categories/$(data.categoryId);
+      return data.categoryId is string && data.categoryId.size() > 0
+        && existsAfter(path) && getAfter(path).data.ownerId == uid
+        && getAfter(path).data.type == data.type
+        && data.categoryName == getAfter(path).data.name;
+    }
+    function validFinancialTransaction(uid, data) {
+      return data.keys().hasAll(['ownerId', 'requestId', 'type', 'amount', 'categoryId', 'categoryName', 'transactionDate', 'dateKey', 'note'])
+        && data.keys().hasOnly(['ownerId', 'requestId', 'type', 'amount', 'categoryId', 'categoryName', 'transactionDate', 'dateKey', 'note'])
+        && data.ownerId == uid && data.requestId is string
+        && data.type in ['income', 'expense']
+        && data.amount is int && data.amount >= 1 && data.amount <= 1000000000
+        && data.note is string && data.note.matches('[\\s\\S]{0,255}')
+        && validTransactionDate(data) && validTransactionCategory(uid, data);
+    }
+    function isRecurringKey(key) { return key.matches('recurring_[\\s\\S]*'); }
+    function schedulePath(uid, id) {
+      return /databases/$(database)/documents/users/$(uid)/recurringSchedules/$(id);
+    }
+    function occurrencePath(uid, key) {
+      return /databases/$(database)/documents/users/$(uid)/recurringOccurrences/$(key);
+    }
+    function validRecurringSchedule(uid, data) {
+      return data.keys().hasAll(['ownerId', 'type', 'amount', 'categoryId', 'categoryName', 'note', 'frequency',
+          'status', 'nextDueDate', 'nextDueKey', 'endDate', 'revision', 'lastOccurrenceKey'])
+        && data.keys().hasOnly(['ownerId', 'type', 'amount', 'categoryId', 'categoryName', 'note', 'frequency',
+          'status', 'nextDueDate', 'nextDueKey', 'endDate', 'revision', 'lastOccurrenceKey'])
+        && data.ownerId == uid && data.type in ['income', 'expense']
+        && data.amount is int && data.amount >= 1 && data.amount <= 1000000000
+        && data.categoryId is string && data.categoryId.size() > 0 && data.categoryName is string
+        && data.note is string && data.note.matches('[\\s\\S]{0,255}')
+        && data.frequency in ['day', 'week', 'month'] && data.status in ['active', 'paused']
+        && data.nextDueDate != null && validGoalDeadline(data.nextDueDate)
+        && data.nextDueKey is int
+        && data.nextDueKey == data.nextDueDate.year * 10000 + data.nextDueDate.month * 100 + data.nextDueDate.day
+        && validGoalDeadline(data.endDate) && data.revision is int && data.revision >= 0
+        && (data.lastOccurrenceKey == null || data.lastOccurrenceKey is string);
+    }
+    function monthDays(year, month) {
+      return month == 2 ? (leapYear(year) ? 29 : 28) : (month in [4, 6, 9, 11] ? 30 : 31);
+    }
+    function nextRecurringDate(date, frequency) {
+      let nextMonth = date.month == 12 ? 1 : date.month + 1;
+      let nextYear = date.month == 12 ? date.year + 1 : date.year;
+      let days = frequency == 'week' ? 7 : 1;
+      let last = monthDays(date.year, date.month);
+      let nextLast = monthDays(nextYear, nextMonth);
+      return frequency == 'month'
+        ? {'year': nextYear, 'month': nextMonth, 'day': date.day > nextLast ? nextLast : date.day}
+        : (date.day + days <= last
+          ? {'year': date.year, 'month': date.month, 'day': date.day + days}
+          : {'year': nextYear, 'month': nextMonth, 'day': date.day + days - last});
+    }
+    function validScheduleAdvance(uid, id) {
+      let key = request.resource.data.lastOccurrenceKey;
+      let marker = getAfter(occurrencePath(uid, key)).data;
+      return key is string && !exists(occurrencePath(uid, key))
+        && marker.ownerId == uid && marker.scheduleId == id
+        && marker.dueDate == resource.data.nextDueDate && marker.dueKey == resource.data.nextDueKey
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nextDueDate', 'nextDueKey', 'revision', 'lastOccurrenceKey']);
+    }
+    match /users/{uid}/recurringSchedules/{id} {
+      allow get: if isOwner(uid) && (!exists(schedulePath(uid, id)) || resource.data.ownerId == uid);
+      allow list: if isOwner(uid) && resource.data.ownerId == uid;
+      allow create: if isOwner(uid) && validRecurringSchedule(uid, request.resource.data)
+        && validTransactionCategory(uid, request.resource.data)
+        && request.resource.data.status == 'active' && request.resource.data.revision == 0
+        && request.resource.data.lastOccurrenceKey == null;
+      allow update: if isOwner(uid) && resource.data.ownerId == uid
+        && validRecurringSchedule(uid, request.resource.data)
+        && request.resource.data.revision == resource.data.revision + 1
+        && ((request.resource.data.lastOccurrenceKey == resource.data.lastOccurrenceKey
+          && (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'revision'])
+            || validTransactionCategory(uid, request.resource.data))) || validScheduleAdvance(uid, id));
+      allow delete: if isOwner(uid) && resource.data.ownerId == uid;
+    }
+    function validOccurrenceCreation(uid, key) {
+      let data = request.resource.data;
+      let before = get(schedulePath(uid, data.scheduleId)).data;
+      let after = getAfter(schedulePath(uid, data.scheduleId)).data;
+      let financial = getAfter(/databases/$(database)/documents/users/$(uid)/transactions/$(key)).data;
+      let next = nextRecurringDate(before.nextDueDate, before.frequency);
+      return data.keys().hasAll(['ownerId', 'scheduleId', 'dueDate', 'dueKey', 'transactionId'])
+        && data.keys().hasOnly(['ownerId', 'scheduleId', 'dueDate', 'dueKey', 'transactionId'])
+        && data.ownerId == uid && before.ownerId == uid && before.status == 'active'
+        && data.dueKey is int
+        && data.dueDate == before.nextDueDate && data.dueKey == before.nextDueKey
+        && data.dueKey <= vietnamTodayKey()
+        && (before.endDate == null || data.dueKey <= before.endDate.year * 10000 + before.endDate.month * 100 + before.endDate.day)
+        && key == 'recurring_' + data.scheduleId + '_' + string(data.dueKey) && data.transactionId == key
+        && !exists(/databases/$(database)/documents/users/$(uid)/transactions/$(key))
+        && financial.ownerId == uid && financial.requestId == key
+        && financial.transactionDate == data.dueDate && financial.dateKey == data.dueKey
+        && financial.type == before.type && financial.amount == before.amount
+        && financial.categoryId == before.categoryId && financial.note == before.note
+        && after.lastOccurrenceKey == key && after.nextDueDate == next
+        && after.nextDueKey == next.year * 10000 + next.month * 100 + next.day
+        && after.revision == before.revision + 1
+        && after.diff(before).affectedKeys().hasOnly(['nextDueDate', 'nextDueKey', 'revision', 'lastOccurrenceKey']);
+    }
+    match /users/{uid}/recurringOccurrences/{key} {
+      allow get: if isOwner(uid) && (!exists(occurrencePath(uid, key)) || resource.data.ownerId == uid);
+      allow list: if isOwner(uid) && resource.data.ownerId == uid;
+      allow create: if isOwner(uid) && validOccurrenceCreation(uid, key);
+      allow update, delete: if false;
+    }
+    match /users/{uid}/transactions/{transactionId} {
+      allow get: if isOwner(uid)
+        && (!exists(/databases/$(database)/documents/users/$(uid)/transactions/$(transactionId)) || resource.data.ownerId == uid);
+      allow list: if isOwner(uid) && resource.data.ownerId == uid;
+      allow create: if isOwner(uid) && request.resource.data.requestId == transactionId
+        && validFinancialTransaction(uid, request.resource.data)
+        && !exists(/databases/$(database)/documents/users/$(uid)/transactionRequests/$(transactionId))
+        && getAfter(/databases/$(database)/documents/users/$(uid)/transactionRequests/$(transactionId)).data
+          == {'ownerId': uid, 'transactionId': transactionId, 'payload': transactionPayload(request.resource.data)}
+        && (!isRecurringKey(transactionId) || getAfter(occurrencePath(uid, transactionId)).data.transactionId == transactionId);
+      allow update: if isOwner(uid) && resource.data.ownerId == uid
+        && request.resource.data.ownerId == resource.data.ownerId
+        && request.resource.data.requestId == resource.data.requestId
+        && validFinancialTransaction(uid, request.resource.data);
+      allow delete: if isOwner(uid) && resource.data.ownerId == uid;
+    }
+    match /users/{uid}/transactionRequests/{requestId} {
+      allow get: if isOwner(uid)
+        && (!exists(/databases/$(database)/documents/users/$(uid)/transactionRequests/$(requestId)) || resource.data.ownerId == uid);
+      allow create: if isOwner(uid)
+        && !exists(/databases/$(database)/documents/users/$(uid)/transactions/$(requestId))
+        && getAfter(/databases/$(database)/documents/users/$(uid)/transactions/$(requestId)).data.requestId == requestId
+        && request.resource.data == {'ownerId': uid, 'transactionId': requestId,
+          'payload': transactionPayload(getAfter(/databases/$(database)/documents/users/$(uid)/transactions/$(requestId)).data)};
+      allow update, delete: if false;
+    }
+
+    // Unimplemented paths and independent contribution subcollections stay denied.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

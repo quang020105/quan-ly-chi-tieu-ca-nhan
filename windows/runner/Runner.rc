@@ -90,12 +90,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "com.example" "\0"
-            VALUE "FileDescription", "quan_ly_chi_tieu_ca_nhan" "\0"
+            VALUE "FileDescription", "Personal Expense Manager" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "quan_ly_chi_tieu_ca_nhan" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 com.example. All rights reserved." "\0"
             VALUE "OriginalFilename", "quan_ly_chi_tieu_ca_nhan.exe" "\0"
-            VALUE "ProductName", "quan_ly_chi_tieu_ca_nhan" "\0"
+            VALUE "ProductName", "Personal Expense Manager" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

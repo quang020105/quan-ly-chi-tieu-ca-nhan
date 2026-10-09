@@ -1,11 +1,11 @@
 {
-    "name": "quan_ly_chi_tieu_ca_nhan",
-    "short_name": "quan_ly_chi_tieu_ca_nhan",
+    "name": "Personal Expense Manager",
+    "short_name": "Chi tiêu",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#F6FBFA",
+    "theme_color": "#0F766E",
+    "description": "Quản lý thu chi cá nhân, ngân sách và mục tiêu tiết kiệm.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
