@@ -8,22 +8,60 @@ ngân sách tháng/năm cho tất cả Chi hoặc một danh mục Chi, với tr
 Dashboard có thống kê Thu/Chi/chênh lệch, biểu đồ Chi theo danh mục và bộ lọc kỳ.
 Có xuất báo cáo CSV/PDF theo khoảng ngày, loại và danh mục, xem file và chia sẻ.
 
-## Chạy ứng dụng
+## Clone và chạy nhanh (Windows PowerShell)
 
-1. Dùng Flutter stable tương thích `pubspec.yaml` và chạy `flutter pub get`.
-2. Firebase project hiện có cấu hình Android, Web và Windows trong
-   `lib/firebase_options.dart`. iOS/macOS/Linux chưa được cấu hình.
-3. Trong Firebase Console, bật Authentication → Email/Password và tạo
-   Cloud Firestore database `(default)` nếu chưa có.
-4. Triển khai rules trước khi dùng Firestore production:
+Xem [hướng dẫn đầy đủ cho người mới](docs/getting_started.md): cài môi trường,
+clone, Web/Android/Windows, Firebase riêng, lưu dữ liệu emulator và xử lý lỗi.
+
+Cách dưới đây chạy hoàn toàn bằng **Firebase Emulator local**, không cần quyền
+trên Firebase project của tác giả. Chuẩn bị Git, Flutter **3.38.7 / Dart 3.10.7**
+(môi trường đã kiểm tra), Chrome, Node.js **22** và JDK **21**. Thêm các công cụ
+vào PATH, mở terminal mới, rồi cài Firebase CLI:
 
 ```powershell
-firebase deploy --only firestore:rules --project atomic-vault-448115-r9
-flutter run
+npm install -g firebase-tools@15.33.0
+git clone https://github.com/quang020105/quan-ly-chi-tieu-ca-nhan.git
+cd quan-ly-chi-tieu-ca-nhan
+flutter doctor -v
+flutter pub get
 ```
 
-Lệnh deploy là bước vận hành do người quản lý Firebase thực hiện. Rules trong
-workspace đã được kiểm thử cục bộ, chưa được deploy lên project production.
+**Terminal 1**, tại root repository có `pubspec.yaml` và `firebase.audit.json`:
+
+```powershell
+firebase emulators:start --config firebase.audit.json --project demo-personal-expense --only firestore,auth --export-on-exit=.emulator-data
+```
+
+Đợi **All emulators ready**, giữ terminal này chạy.
+
+**Terminal 2**, cũng tại root repository:
+
+```powershell
+$env:FIRESTORE_EMULATOR_HOST = '127.0.0.1:17180'
+$env:FIREBASE_AUTH_EMULATOR_HOST = '127.0.0.1:19199'
+node tool/seed_emulator.mjs
+flutter run -d chrome --web-port 18281 --dart-define=FIREBASE_EMULATOR_HOST=127.0.0.1 --dart-define=FIRESTORE_EMULATOR_PORT=17180 --dart-define=AUTH_EMULATOR_PORT=19199
+```
+
+Mở **http://localhost:18281**, đăng nhập **demo@example.com / demo-password**.
+Cũng có thể bỏ seed và đăng ký tài khoản mới. Không cần `firebase login` hoặc
+deploy rules cho demo local. `firebase.audit.json` dùng Firestore **17180** và
+Auth **19199**, khác cổng mặc định trong `firebase.json`; không trộn hai cấu hình.
+
+Nhấn `q` để dừng Flutter, `Ctrl+C` một lần và đợi emulator export/shutdown.
+Lần sau, khi `.emulator-data/` đã tồn tại, khởi động bằng:
+
+```powershell
+firebase emulators:start --config firebase.audit.json --project demo-personal-expense --only firestore,auth --import=.emulator-data --export-on-exit=.emulator-data
+```
+
+Android Emulator dùng host `10.0.2.2`; hướng dẫn device ID/USB/Windows nằm trong
+[getting_started.md](docs/getting_started.md). Emulator chỉ hoạt động trong debug.
+Nếu muốn dùng Firebase thật, làm theo phần **Firebase project riêng** trong hướng
+dẫn và chạy Flutter không có dart-define emulator. iOS/macOS/Linux chưa được cấu hình.
+
+Nếu gặp `Could not load config file firebase.audit.json`, kiểm tra đang đứng đúng
+thư mục repo bằng `Get-Location` và `Test-Path .\firebase.audit.json`.
 
 ## Kiểm thử
 
@@ -31,41 +69,17 @@ workspace đã được kiểm thử cục bộ, chưa được deploy lên proj
 flutter analyze
 flutter test
 flutter test --coverage
+```
+
+Suite Flutter gồm unit/widget/integration bằng fake, không cần emulator. Để chạy
+Auth/Firestore rules tests riêng, dừng emulator demo đang dùng cùng cổng rồi:
+
+```powershell
 firebase emulators:exec --config firebase.audit.json --project demo-personal-expense --only firestore,auth "node --test test/integration/*.test.mjs"
 ```
 
-Rules test dùng Node.js test runner/fetch, Firebase CLI và Java tương thích
-Firestore Emulator; không cần npm dependency riêng. Test tạo hai tài khoản
-trong Auth Emulator và kiểm tra quyền bằng Firestore REST API trên localhost.
-Không gửi dữ liệu hoặc token thử nghiệm lên Firebase production.
-
-Để thử UI với emulator của cấu hình project hiện tại:
-
-```powershell
-firebase emulators:start --config firebase.audit.json --project demo-personal-expense --only firestore,auth
-```
-
-Trong terminal thứ hai, tùy chọn nạp dữ liệu development và chạy app:
-
-```powershell
-$env:FIRESTORE_EMULATOR_HOST = '127.0.0.1:17180'
-$env:FIREBASE_AUTH_EMULATOR_HOST = '127.0.0.1:19199'
-node tool/seed_emulator.mjs
-flutter run -d chrome --dart-define=FIREBASE_EMULATOR_HOST=127.0.0.1 --dart-define=FIRESTORE_EMULATOR_PORT=17180 --dart-define=AUTH_EMULATOR_PORT=19199
-```
-
-Với Android Emulator dùng host `10.0.2.2`. Không truyền dart-define này khi
-chạy với Firebase thật. Dart-define emulator chỉ có tác dụng trong debug build,
-dùng Firebase app riêng trong project `demo-personal-expense`. Seed từ chối
-endpoint ngoài localhost; tài khoản cục bộ `demo@example.com / demo-password`.
-Liên kết reset mật khẩu của Auth Emulator nằm trong log. Seed không chạy tự động,
-không ghi đè giao dịch đã chỉnh/xóa và không được dùng làm dữ liệu thay thế khi tải lỗi.
-
-Web demo mở bằng URL **http://localhost:PORT**, như URL mặc định Flutter Chrome.
-Trong Firebase Auth Web SDK hiện tại, phần khôi phục emulator khi reload kiểm tra
-hostname `localhost`; dùng frontend `127.0.0.1` có thể bỏ qua reconnect trong khi
-sessionStorage vẫn giữ origin cũ. Backend emulator/seed vẫn dùng địa chỉ loopback
-127.0.0.1. Nếu chạy `-d web-server`, mở URL bằng localhost tương ứng cổng server.
+Rules tests dùng Node.js test runner/fetch, không cần npm dependency riêng và
+không import dữ liệu demo. Chi tiết và cách đọc kết quả nằm trong hướng dẫn chạy.
 
 ## Kiến trúc và phạm vi
 
